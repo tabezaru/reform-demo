@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>現場台帳 — 見積デモ（リフォーム見積管理デモ）</title>
+<style>
+:root{
+  --ink:#1c2430;      /* 濃紺鉄色 */
+  --paper:#f5f6f4;    /* 現場の図面紙 */
+  --line:#d8dcd6;
+  --accent:#0e7c66;   /* 施工帯グリーン */
+  --accent2:#c8a24b;  /* 真鍮 */
+  --danger:#c0392b;
+  --warn:#d98e04;
+  --mono:'SF Mono',Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;background:var(--paper);color:var(--ink);font-size:14px;padding-bottom:170px}
+header{background:var(--ink);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:baseline}
+header h1{font-size:16px;letter-spacing:.12em}
+header .proj{font-size:12px;opacity:.75}
+.wrap{max-width:960px;margin:0 auto;padding:12px}
+.meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#5a6472;padding:6px 2px 12px}
+.meta b{color:var(--ink)}
+.sec{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:14px;overflow:hidden}
+.sec>h2{background:linear-gradient(90deg,var(--ink),#2d3a4d);color:#fff;font-size:13px;padding:8px 12px;letter-spacing:.08em;display:flex;justify-content:space-between}
+.sec>h2 .subtotal{font-family:var(--mono);font-weight:600}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;color:#7a8494;font-weight:600;text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 8px;border-bottom:1px solid #eef0ed;vertical-align:middle;white-space:nowrap}
+td.name{white-space:normal;min-width:130px}
+td.spec{white-space:normal;color:#5a6472;font-size:12px;min-width:110px}
+tr:last-child td{border-bottom:none}
+.num{font-family:var(--mono);text-align:right}
+input.qty,input.cost{font-family:var(--mono);width:70px;text-align:right;border:1px solid var(--line);border-radius:4px;padding:4px}
+input.cost{width:86px}
+.mode{font-size:10px;border-radius:3px;padding:2px 5px;font-weight:700;letter-spacing:.05em}
+.mode.build{background:#e3efec;color:var(--accent)}
+.mode.disc{background:#f6efdd;color:#8a6d1f}
+.pill{font-family:var(--mono);font-size:11px;border-radius:10px;padding:2px 8px;font-weight:700}
+.g-ok{background:#e3efec;color:var(--accent)}
+.g-mid{background:#faf3df;color:var(--warn)}
+.g-bad{background:#f9e6e3;color:var(--danger)}
+.discsel{font-family:var(--mono);border:1px solid var(--line);border-radius:4px;padding:3px}
+/* sticky bottom bar */
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:10px 16px 14px;box-shadow:0 -4px 18px rgba(0,0,0,.25)}
+.bar .in{max-width:960px;margin:0 auto}
+.rowline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.totals{display:flex;gap:18px;font-family:var(--mono);flex-wrap:wrap}
+.totals .lbl{font-size:10px;opacity:.65;display:block;font-family:inherit}
+.totals .val{font-size:16px;font-weight:700}
+.gauge{flex:1;min-width:180px}
+.gauge .track{height:8px;background:#3a4658;border-radius:4px;overflow:hidden;margin-top:4px}
+.gauge .fill{height:100%;background:var(--accent);transition:width .15s,background .15s}
+.slider{display:flex;align-items:center;gap:10px;margin-top:8px}
+.slider input[type=range]{flex:1;accent-color:var(--accent2)}
+.slider .dv{font-family:var(--mono);font-weight:700;min-width:110px;text-align:right}
+.note{font-size:10px;opacity:.6;margin-top:6px}
+.costtoggle{font-size:11px;color:#5a6472;cursor:pointer;user-select:none;padding:6px 2px}
+body.hidecost .costcol{display:none}
+@media(max-width:640px){ td.spec{display:none} th.spec{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <h1>現場台帳</h1><span class="proj">T様邸 リフォーム工事（デモ）｜見積 v1</span>
+</header>
+<div class="wrap">
+  <div class="meta">
+    <span>工事場所：<b>大阪市内マンション（詳細非公開）</b></span>
+    <span>支払条件：<b>協議の上</b></span>
+    <span>有効期限：<b>30日間</b></span>
+  </div>
+  <div class="costtoggle" onclick="document.body.classList.toggle('hidecost')">▦ 原価・粗利列の表示／非表示（お客様に画面を見せる時はワンタップで隠す）</div>
+  <div id="sections"></div>
+</div>
+
+<div class="bar"><div class="in">
+  <div class="rowline">
+    <div class="totals">
+      <span><span class="lbl">直接工事費計</span><span class="val" id="tSub">—</span></span>
+      <span><span class="lbl">値引き後（税抜）</span><span class="val" id="tNet">—</span></span>
+      <span><span class="lbl">消費税10%（切捨て）</span><span class="val" id="tTax">—</span></span>
+      <span><span class="lbl">御見積金額（税込）</span><span class="val" id="tGross" style="color:var(--accent2)">—</span></span>
+    </div>
+    <div class="gauge">
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px">
+        <span>総粗利 <b id="gAmt">—</b></span><span id="gRate">—%</span>
+      </div>
+      <div class="track"><div class="fill" id="gFill" style="width:0%"></div></div>
+    </div>
+  </div>
+  <div class="slider">
+    <span style="font-size:12px">お値引き</span>
+    <input type="range" id="disc" min="0" max="300000" step="5000" value="0">
+    <span class="dv" id="discV">-¥0</span>
+  </div>
+  <div class="note">値引きスライダーを動かすと総額と粗利がリアルタイムに再計算。原価は変わらないので、値引きはそのまま粗利から削られる＝「あといくら引けるか」がその場で分かる。</div>
+</div></div>
+
+<script>
+// ===== カネコーポレーション実データ（T様邸）=====
+// mode:'build' 積み上げ型（原価→出し値） / 'disc' 定価割引型（定価×(1-割引率)、原価別入力）
+// cost: 実ファイルの原価ヒント＋業界標準で補完したデモ用原価
+const DATA=[
+ {sec:'内装工事', items:[
+  {n:'クロス貼替 リビング', s:'壁44m・天井38m サンゲツ量産品', q:85, u:'m', mode:'build', cost:650, sell:1000},
+  {n:'クロス貼替 キッチン', s:'壁9m・天井9m', q:20, u:'m', mode:'build', cost:650, sell:1000},
+  {n:'クロス貼替 洋室5J', s:'壁21m・天井8m', q:32, u:'m', mode:'build', cost:650, sell:1000},
+  {n:'クロス貼替 洋室6.2J', s:'壁25m・天井9.5m', q:36, u:'m', mode:'build', cost:650, sell:1000},
+  {n:'クロス貼替 トイレ・脱衣・廊下', s:'計57.5m', q:57.5, u:'m', mode:'build', cost:650, sell:1000},
+  {n:'ウッドタイル工事', s:'LDK・洋室・廊下 サンゲツWD', q:59, u:'㎡', mode:'build', cost:4200, sell:6000},
+  {n:'クッションフロア貼', s:'トイレ・脱衣場 サンゲツHM', q:4.3, u:'㎡', mode:'build', cost:2300, sell:3500},
+  {n:'ソフト巾木', s:'トイレ5枚・脱衣場5枚', q:10, u:'枚', mode:'build', cost:380, sell:600},
+ ]},
+ {sec:'ユニットバス入替', items:[
+  {n:'ユニット解体', s:'', q:1, u:'式', mode:'build', cost:24000, sell:35000},
+  {n:'給排水仕込み・繋ぎ', s:'', q:1, u:'式', mode:'build', cost:38000, sell:55000},
+  {n:'ユニットバス材料費', s:'Panasonic MR1418', q:1, u:'式', mode:'disc', list:1392000, off:64, cost:430000},
+  {n:'施工費', s:'', q:1, u:'式', mode:'build', cost:63000, sell:90000},
+  {n:'配送・ダクト・電気・樹脂枠', s:'材工共', q:1, u:'式', mode:'build', cost:56000, sell:80000},
+ ]},
+ {sec:'その他（洗面・トイレ）', items:[
+  {n:'既設乾燥機・化粧台解体撤去', s:'', q:1, u:'式', mode:'build', cost:24000, sell:35000},
+  {n:'洗面化粧台材料代', s:'Panasonic Cライン', q:1, u:'式', mode:'disc', list:513700, off:60, cost:175000},
+  {n:'化粧台取付＋洗濯パン', s:'給排水・電気含む', q:1, u:'式', mode:'build', cost:62000, sell:90000},
+  {n:'ウォシュレット材工', s:'Panasonic', q:1, u:'式', mode:'build', cost:22000, sell:32000},
+ ]},
+ {sec:'諸経費等', items:[
+  {n:'産廃運搬処分費', s:'', q:4, u:'㎥', mode:'build', cost:15000, sell:22000},
+  {n:'シーリング移設・食洗器・リペア', s:'材工共', q:1, u:'式', mode:'build', cost:55000, sell:78000},
+  {n:'美装工事', s:'水廻り・サッシ・ベランダ', q:1, u:'式', mode:'build', cost:30000, sell:45000},
+  {n:'諸経費・養生・交通費', s:'', q:1, u:'式', mode:'build', cost:128000, sell:185000},
+ ]},
+];
+const yen=v=>'¥'+Math.round(v).toLocaleString();
+function lineSell(it){ return it.mode==='disc' ? it.list*(1-it.off/100) : it.sell; }
+function render(){
+  const root=document.getElementById('sections'); root.innerHTML='';
+  DATA.forEach((sec,si)=>{
+    let sub=0;
+    const rows=sec.items.map((it,ii)=>{
+      const sell=lineSell(it), amt=sell*it.q, c=it.cost*it.q, g=amt-c, gr=amt? g/amt*100:0;
+      sub+=amt;
+      const cls=gr>=25?'g-ok':gr>=15?'g-mid':'g-bad';
+      const modeTag=it.mode==='disc'
+        ?`<span class="mode disc">定価割引</span>`
+        :`<span class="mode build">積上</span>`;
+      const priceCell=it.mode==='disc'
+        ?`<span style="font-size:11px;color:#7a8494">定価 ${yen(it.list)} × </span>
+          <select class="discsel" onchange="DATA[${si}].items[${ii}].off=+this.value;render()">
+            ${[50,55,60,64,65,70].map(o=>`<option ${o===it.off?'selected':''} value="${o}">${o}%off</option>`).join('')}
+          </select>`
+        :`<span class="num">${yen(sell)}</span>`;
+      return `<tr>
+        <td>${modeTag}</td>
+        <td class="name">${it.n}</td>
+        <td class="spec">${it.s}</td>
+        <td class="num"><input class="qty" type="number" value="${it.q}" step="0.5"
+             onchange="DATA[${si}].items[${ii}].q=+this.value;render()"></td>
+        <td>${it.u}</td>
+        <td>${priceCell}</td>
+        <td class="num">${yen(amt)}</td>
+        <td class="num costcol"><input class="cost" type="number" value="${it.cost}"
+             onchange="DATA[${si}].items[${ii}].cost=+this.value;render()"></td>
+        <td class="costcol"><span class="pill ${cls}">${gr.toFixed(1)}%</span></td>
+      </tr>`;
+    }).join('');
+    root.insertAdjacentHTML('beforeend', `<div class="sec">
+      <h2>${sec.sec}<span class="subtotal">${yen(sub)}</span></h2>
+      <table><thead><tr>
+        <th></th><th>項目</th><th class="spec">仕様・摘要</th><th style="text-align:right">数量</th><th>単位</th>
+        <th>単価（出し値）</th><th style="text-align:right">金額</th>
+        <th class="costcol" style="text-align:right">原価</th><th class="costcol">粗利率</th>
+      </tr></thead><tbody>${rows}</tbody></table></div>`);
+  });
+  totals();
+}
+function totals(){
+  let sub=0, cost=0;
+  DATA.forEach(s=>s.items.forEach(it=>{sub+=lineSell(it)*it.q; cost+=it.cost*it.q;}));
+  const disc=+document.getElementById('disc').value;
+  document.getElementById('disc').max=Math.max(300000, Math.floor((sub-cost)/10000)*10000);
+  const net=sub-disc;
+  const tax=Math.floor(net*0.10);           // 税率ごとに合計で1回・切り捨て（インボイス準拠）
+  const gross=net+tax;
+  const g=net-cost, gr=net? g/net*100:0;
+  document.getElementById('tSub').textContent=yen(sub);
+  document.getElementById('tNet').textContent=yen(net);
+  document.getElementById('tTax').textContent=yen(tax);
+  document.getElementById('tGross').textContent=yen(gross);
+  document.getElementById('discV').textContent='-'+yen(disc);
+  document.getElementById('gAmt').textContent=yen(g);
+  document.getElementById('gRate').textContent=gr.toFixed(1)+'%';
+  const fill=document.getElementById('gFill');
+  fill.style.width=Math.max(0,Math.min(100,gr*2.5))+'%';
+  fill.style.background= gr>=25?'var(--accent)': gr>=15?'var(--warn)':'var(--danger)';
+}
+document.getElementById('disc').addEventListener('input',totals);
+render();
+</script>
+</body>
+</html>
